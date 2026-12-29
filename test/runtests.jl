@@ -43,6 +43,7 @@ if isempty(ARGS)
     # include("graph_deriv.jl")
     include("compiler.jl")
     include("front_end.jl")
+    include("envelope.jl")
     include("taylor.jl")
 else
     include(ARGS[1])
