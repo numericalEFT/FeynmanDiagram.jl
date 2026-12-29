@@ -13,7 +13,6 @@ jobs:
         version:
           - "1.6"
           # - "nightly"
-          - "1.9"
           - "1.10"
           - "1.11"
           - "1.12"
@@ -22,6 +21,11 @@ jobs:
         arch:
           - x64
           # - x86
+        include:
+          # Julia 1.9.4's bundled libopenlibm cannot load on Ubuntu 26.04.
+          - version: "1.9"
+            os: ubuntu-24.04
+            arch: x64
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3

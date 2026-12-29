@@ -157,99 +157,51 @@ end
 # mergeby(diags::Vector{Graph}; kwargs...) = mergeby(diags, []; kwargs...)
 
 """
-    update_extKT!(diags::Vector{Graph}, para::DiagPara, legK::Vector{Vector{Float64}})
+    update_extKT!(diags, para, legK, extraLoopIdx=nothing)
 
-Update the external momenta (`extK`) and external times (`extT`) of all the nodes in a vector of graphs in-place.
-
-# Arguments
-- `diags::Vector{Graph}`: A vector of `Graph` objects.
-- `para::DiagPara`: parameters reconstructed in the graphs. Its `firstTauIdx` will update the `extT` of graphs.
-- `legK::Vector{Vector{Float64}}`: basis of the external momenta for the legs of the diagram as [left in, left out, right in, right out].
-- `extraLoopIdx`: the index of the extra loop in the external momenta basis in `legK`. Defaults to `nothing`, which means no extra loop is included. 
+Embed a GV vertex template in a parent diagram, in place. The template stores
+the independent external legs first, followed by the vertex's own loop basis.
+The fourth leg is fixed by conservation. The internal block starts at
+`para.firstLoopIdx` (or immediately after an explicit `extraLoopIdx`).
 """
 function update_extKT!(diags::Vector{Graph}, para::DiagPara, legK::Vector{Vector{Float64}}, extraLoopIdx=nothing)
-    visited = Set{Int}()
-    tauIdx = para.firstTauIdx
-    len_extK = length(legK[1])
-    extK = legK[1:end-1]
-    indices = collect(1:len_extK)
-
-    sumK = zeros(len_extK)
-    _K = zeros(len_extK)
+    # This is a substitution, not a change of basis: external legs may coincide
+    # (forward scattering), be zero, or be linear combinations of parent loops.
+    nexternal = length(legK) - 1
+    offset = isnothing(extraLoopIdx) ? para.firstLoopIdx - 1 : extraLoopIdx
+    dim = length(first(legK))
+    visited = Base.IdSet{Graph}()
     for graph in diags
-        tau_shift = tauIdx - graph.properties.extT[1]
+        tau_shift = para.firstTauIdx - graph.properties.extT[1]
         for node in PreOrderDFS(graph)
-            node.id in visited && continue
+            # The templates share subgraphs and uidreset() can recycle numeric IDs.
+            node in visited && continue
+            push!(visited, node)
             node.id = IR.uid()
-            push!(visited, node.id)
             prop = IR.properties(node)
-            if !hasproperty(prop, :extK) || !hasproperty(prop, :extT)
-                continue
-            end
-            K = prop.extK
-            T = prop.extT
             if prop isa Ver4Id || prop isa Ver3Id
-                for i in eachindex(K)
-                    resize!(K[i], len_extK)
-                    K[i] .= legK[i][1:len_extK]
-                end
-                if tau_shift != 0
-                    node.properties = FrontEnds.reconstruct(prop, :para => para, :extT => Tuple(t + tau_shift for t in T))
-                else
-                    node.properties = FrontEnds.reconstruct(prop, :para => para)
-                end
+                node.properties = FrontEnds.reconstruct(prop, :para => para,
+                    :extK => copy.(legK), :extT => prop.extT .+ tau_shift)
             elseif prop isa PropagatorId || prop isa GreenId || prop isa SigmaId || prop isa PolarId
-                original_len_K = length(K)
-                if length(K) < len_extK
-                    resize!(K, len_extK)
-                    K[original_len_K+1:end] .= 0.0
-                    if !isnothing(extraLoopIdx)
-                        K[end] = K[extraLoopIdx]
-                        K[extraLoopIdx] = 0.0
-                    end
-                else
-                    resize!(K, len_extK)
+                coeffs = prop.extK
+                momentum = zeros(dim)
+                for i in 1:nexternal
+                    momentum .+= coeffs[i] .* legK[i]
                 end
-                for (i, k) in enumerate(extK)
-                    sumK .+= K[i] * k
+                for i in nexternal+1:length(coeffs)
+                    momentum[offset + i - nexternal] += coeffs[i]
                 end
-
-                permu = sortperm(length.([filter(!iszero, k) for k in extK]))
-                idx_independent_extK = Int[]
-                for i in permu
-                    j = findfirst(idx -> idx ∉ idx_independent_extK && extK[i][idx] != 0, indices)
-                    push!(idx_independent_extK, j)
-                    K[i], K[j] = K[j], K[i]
-                end
-
-                idx_innerL = setdiff(indices, idx_independent_extK)
-                _K[idx_innerL] .= K[idx_innerL]
-                K .= sumK .+ _K
-
-                fill!(sumK, 0.0)
-                fill!(_K, 0.0)
-                if tau_shift != 0
-                    node.properties = FrontEnds.reconstruct(prop, :extT => Tuple(t + tau_shift for t in T))
-                end
+                node.properties = FrontEnds.reconstruct(prop, :extK => momentum,
+                    :extT => prop.extT .+ tau_shift)
             end
         end
     end
 end
 
 """
-    update_extKT(diags::Vector{Graph}, para::DiagPara, legK::Vector{Vector{Float64}}) -> Vector{Graph}
+    update_extKT(diags, para, legK, extraLoopIdx=nothing)
 
-Returns a new vector of graphs with updated external momenta (`extK`) and external times (`extT`), 
-based on the provided graphs, parameters, and external legs' momenta.
-
-# Arguments
-- `diags::Vector{Graph}`: A vector of `Graph` objects.
-- `para::DiagPara`: parameters reconstructed in the graphs. Its `firstTauIdx` will update the `extT` of graphs.
-- `legK::Vector{Vector{Float64}}`: basis of the external momenta for the legs of the diagram as [left in, left out, right in, right out]. 
-- `extraLoopIdx`: the index of the extra loop in the external momenta basis in `legK`. Defaults to `nothing`, which means no extra loop is included. 
-
-# Returns
-- `Vector{Graph}`: A new vector of `Graph` objects with updated `extK`, `extT`, and `para` (if existing) properties for each node.
+Return a copy of the templates embedded by [`update_extKT!`](@ref).
 """
 function update_extKT(diags::Vector{Graph}, para::DiagPara, legK::Vector{Vector{Float64}}, extraLoopIdx=nothing)
     graphs = deepcopy(diags)
