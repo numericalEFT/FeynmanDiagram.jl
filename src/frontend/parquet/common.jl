@@ -1,5 +1,23 @@
 
-function build(para::DiagPara, extK=nothing, subdiagram=false; channels=[PHr, PHEr, PPr, Alli])
+"""
+    build(para, extK=nothing, subdiagram=false; channels, backend=:parquet, batch=(1, 1))
+
+Build graphs by parquet recursion or directly from rooted Hugenholtz topologies.
+The direct backend supports standalone self-energies and four-point vertices
+for two spin states with an instantaneous density interaction and `NoHartree`.
+Use `batch=(i, count)` to materialize just one disjoint subset of mother
+topologies. Sum all batches without rescaling, or divide a sampled batch by
+its sampling probability.
+"""
+function build(para::DiagPara, extK=nothing, subdiagram=false;
+    channels=[PHr, PHEr, PPr, Alli], backend=:parquet, batch::Tuple{Int,Int}=(1, 1))
+    if backend == :hugenholtz
+        subdiagram && throw(ArgumentError("Hugenholtz builds standalone roots"))
+        1 <= batch[1] <= batch[2] || throw(ArgumentError("expected 1 <= batch index <= batch count"))
+        return _hugenholtz(para, extK, channels, batch)
+    end
+    batch == (1, 1) || throw(ArgumentError("batching requires backend=:hugenholtz"))
+    backend == :parquet || throw(ArgumentError("unknown backend: $backend"))
     if para.type == Ver4Diag
         if isnothing(extK)
             extK = [getK(para.totalLoopNum, 1), getK(para.totalLoopNum, 2), getK(para.totalLoopNum, 3)]

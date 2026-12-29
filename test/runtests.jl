@@ -44,6 +44,7 @@ if isempty(ARGS)
     include("compiler.jl")
     include("front_end.jl")
     include("envelope.jl")
+    include("hugenholtz.jl")
     include("taylor.jl")
 else
     include(ARGS[1])
