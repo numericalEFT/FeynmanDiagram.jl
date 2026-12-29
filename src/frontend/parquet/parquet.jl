@@ -234,6 +234,7 @@ get_ver4I() = vertex4I_diags
 
 initialize_vertex4I_diags()
 
+include("hugenholtz.jl")
 include("vertex4.jl")
 include("sigma.jl")
 include("green.jl")

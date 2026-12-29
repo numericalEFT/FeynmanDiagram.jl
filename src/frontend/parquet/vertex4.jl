@@ -72,11 +72,12 @@ function vertex4(para::DiagPara,
     else # loopNum>0
         for c in channels
             if c == Alli
-                if 3 ≤ loopNum ≤ 4
+                if haskey(get_ver4I(), loopNum)
                     addAlli!(ver4df, para, legK)
-                else
-                    continue
+                elseif loopNum >= 3
+                    _hugenholtz!(ver4df, para, legK, [Alli])
                 end
+                continue
             end
 
             partition = orderedPartition(loopNum - 1, 4, 0)
